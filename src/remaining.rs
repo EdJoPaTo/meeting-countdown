@@ -9,7 +9,7 @@ pub enum Remaining {
 
 impl Remaining {
     /// Returns the update interval in seconds
-    pub const fn update_interval(self) -> u32 {
+    pub const fn update_interval(self) -> u8 {
         match self {
             Self::Seconds(seconds) if seconds <= 20 => 1,
             Self::Seconds(_) => 5,

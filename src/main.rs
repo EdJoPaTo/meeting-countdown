@@ -1,5 +1,5 @@
-use chrono::{DateTime, Duration, Local, NaiveTime};
 use clap::Parser as _;
+use time::{OffsetDateTime, Time};
 
 use crate::display::{Display, Pixelmatrix};
 
@@ -12,20 +12,24 @@ mod timeloop;
 fn main() {
     let matches = cli::Cli::parse();
 
-    let now = Local::now();
+    let now = OffsetDateTime::now_local().expect("Should get current local time");
 
     let start = matches.starttime.as_ref().map_or(now, |starttime| {
-        time_string_to_date_time(starttime)
-            .expect("starttime could not be read from the command line")
+        now.replace_time(
+            parse_time_string(starttime)
+                .expect("starttime could not be read from the command line"),
+        )
     });
 
-    let mut end = time_string_to_date_time(&matches.endtime)
-        .expect("endtime could not be read from the command line");
+    let mut end = now.replace_time(
+        parse_time_string(&matches.endtime)
+            .expect("endtime could not be read from the command line"),
+    );
 
-    if end.timestamp() - start.timestamp() <= 0 || end.timestamp() - now.timestamp() <= 0 {
-        end = end
-            .checked_add_signed(Duration::days(1))
-            .expect("failed to assume end date tomorrow");
+    if end.unix_timestamp() - start.unix_timestamp() <= 0
+        || end.unix_timestamp() - now.unix_timestamp() <= 0
+    {
+        end += time::Duration::days(1);
     }
 
     let displays = {
@@ -53,12 +57,15 @@ fn main() {
     timeloop::timeloop(&start, &end, displays);
 }
 
-fn time_string_to_date_time(timestring: &str) -> Option<DateTime<Local>> {
-    let fmt = if timestring.len() > 5 {
-        "%H:%M:%S"
-    } else {
-        "%H:%M"
-    };
-    let time = NaiveTime::parse_from_str(timestring, fmt).ok()?;
-    Local::now().with_time(time).single()
+fn parse_time_string(timestring: &str) -> Option<Time> {
+    let segments = timestring
+        .split(':')
+        .map(str::parse::<u8>)
+        .map(Result::ok)
+        .collect::<Option<Vec<_>>>()?;
+    match segments.as_slice() {
+        [hour, minute, second] => Time::from_hms(*hour, *minute, *second).ok(),
+        [hour, minute] => Time::from_hms(*hour, *minute, 0).ok(),
+        _ => None,
+    }
 }
